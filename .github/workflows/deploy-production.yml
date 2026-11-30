@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: sourcepoint-wealth-manager-production
@@ -24,8 +23,6 @@ jobs:
     timeout-minutes: 30
     env:
       IMAGE_TAG: ${{ inputs.image_tag }}
-      GHCR_USERNAME: ${{ github.actor }}
-      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Check out deployment scripts
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -55,10 +52,6 @@ jobs:
           export SOURCEPOINT_DB_CONTAINER="$db_container"
           export WEALTH_MANAGER_BACKUP_DIR="${HOME}/.config/sourcepoint/backups/wealth-manager"
           export WEALTH_MANAGER_IMAGE="ghcr.io/angrygabbar/sourcepoint-wealth-manager:${IMAGE_TAG}"
-          export DOCKER_CONFIG="$(mktemp -d "${RUNNER_TEMP:-/tmp}/wealth-docker-config.XXXXXX")"
-          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
-
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
 
           compose=(docker compose --project-name source-point --env-file "$sourcepoint_env" \
             -f "$sourcepoint_root/docker-compose.yml" \

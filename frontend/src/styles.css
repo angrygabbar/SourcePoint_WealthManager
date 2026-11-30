@@ -1,0 +1,33 @@
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100%;
+}
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+body {
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.recharts-wrapper text {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+::selection {
+  background: rgba(53, 197, 240, 0.28);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(116, 145, 163, 0.48) transparent;
+}

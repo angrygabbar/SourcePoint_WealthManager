@@ -1,0 +1,9 @@
+services:
+  wealth-manager-api:
+    image: ${WEALTH_MANAGER_IMAGE:?Set WEALTH_MANAGER_IMAGE to a published GHCR tag}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/actuator/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 45s

@@ -1,0 +1,93 @@
+name: Deploy Wealth Manager API to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Published GHCR image tag, such as sha-abc1234
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: sourcepoint-wealth-manager-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy selected image to Mac mini
+    runs-on: [self-hosted, wealth-manager-deploy]
+    environment: production
+    timeout-minutes: 30
+    env:
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      GHCR_USERNAME: ${{ github.actor }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out deployment scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Back up and deploy API
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          if [[ ! "$IMAGE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
+            echo "Invalid image tag." >&2
+            exit 2
+          fi
+
+          sourcepoint_root="/Users/gaurav/Developer/Source-Point"
+          sourcepoint_env="$sourcepoint_root/.env"
+          db_container="sourcepoint_db_dev"
+          if [[ ! -r "$sourcepoint_env" || ! -r "$sourcepoint_root/docker-compose.yml" ]]; then
+            echo "SourcePoint deployment directory or environment is unavailable." >&2
+            exit 2
+          fi
+          if ! docker inspect "$db_container" >/dev/null 2>&1; then
+            echo "SourcePoint database container is not running." >&2
+            exit 2
+          fi
+
+          export SOURCEPOINT_DB_CONTAINER="$db_container"
+          export WEALTH_MANAGER_BACKUP_DIR="${HOME}/.config/sourcepoint/backups/wealth-manager"
+          export WEALTH_MANAGER_IMAGE="ghcr.io/angrygabbar/sourcepoint-wealth-manager:${IMAGE_TAG}"
+          export DOCKER_CONFIG="$(mktemp -d "${RUNNER_TEMP:-/tmp}/wealth-docker-config.XXXXXX")"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+
+          compose=(docker compose --project-name source-point --env-file "$sourcepoint_env" \
+            -f "$sourcepoint_root/docker-compose.yml" \
+            -f "$GITHUB_WORKSPACE/compose.wealth-manager.yaml")
+          "${compose[@]}" config --quiet
+          "${compose[@]}" pull wealth-manager-api
+
+          ./scripts/backup_sourcepoint_db.sh
+          ./scripts/assert_existing_schema.sh
+          before_counts="$(./scripts/wealth_manager_row_counts.sh)"
+
+          "${compose[@]}" up -d --no-build --no-deps wealth-manager-api
+
+          for attempt in $(seq 1 30); do
+            if "${compose[@]}" exec -T wealth-manager-api curl -fsS \
+              http://127.0.0.1:8080/api/actuator/health >/dev/null 2>&1; then
+              after_counts="$(./scripts/wealth_manager_row_counts.sh)"
+              if [[ "$before_counts" != "$after_counts" ]]; then
+                echo "Wealth Manager row counts changed during API deployment." >&2
+                printf '%s\n' "$before_counts" "$after_counts" >&2
+                exit 1
+              fi
+              printf 'Wealth Manager API is ready on image %s; existing finance table counts are unchanged.\n' "$IMAGE_TAG"
+              exit 0
+            fi
+            sleep 5
+          done
+
+          "${compose[@]}" ps >&2
+          "${compose[@]}" logs --no-color --tail=100 wealth-manager-api >&2
+          echo "Wealth Manager API did not become ready." >&2
+          exit 1

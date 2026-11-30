@@ -1,4 +1,4 @@
-name: Deploy Wealth Manager API to production
+name: Deploy Wealth Manager to production
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
       - name: Check out deployment scripts
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Back up and deploy API
+      - name: Back up and deploy Wealth Manager services
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -52,35 +52,43 @@ jobs:
           export SOURCEPOINT_DB_CONTAINER="$db_container"
           export WEALTH_MANAGER_BACKUP_DIR="${HOME}/.config/sourcepoint/backups/wealth-manager"
           export WEALTH_MANAGER_IMAGE="ghcr.io/angrygabbar/sourcepoint-wealth-manager:${IMAGE_TAG}"
+          export WEALTH_MANAGER_FRONTEND_IMAGE="ghcr.io/angrygabbar/sourcepoint-wealth-manager-frontend:${IMAGE_TAG}"
 
           compose=(docker compose --project-name source-point --env-file "$sourcepoint_env" \
             -f "$sourcepoint_root/docker-compose.yml" \
             -f "$GITHUB_WORKSPACE/compose.wealth-manager.yaml")
           "${compose[@]}" config --quiet
-          "${compose[@]}" pull wealth-manager-api
+          "${compose[@]}" pull wealth-manager-api wealth-manager-frontend
 
           ./scripts/backup_sourcepoint_db.sh
           ./scripts/assert_existing_schema.sh
           before_counts="$(./scripts/wealth_manager_row_counts.sh)"
 
-          "${compose[@]}" up -d --no-build --no-deps wealth-manager-api
+          "${compose[@]}" up -d --no-build --no-deps wealth-manager-api wealth-manager-frontend
 
           for attempt in $(seq 1 30); do
             if "${compose[@]}" exec -T wealth-manager-api curl -fsS \
-              http://127.0.0.1:8080/api/actuator/health >/dev/null 2>&1; then
+                http://127.0.0.1:8080/api/actuator/health >/dev/null 2>&1 \
+              && "${compose[@]}" exec -T wealth-manager-frontend wget -q -O /dev/null \
+                http://127.0.0.1:8080/health >/dev/null 2>&1; then
+              if ! docker exec sourcepoint_app python -c \
+                'import urllib.request; urllib.request.urlopen("http://wealth-manager-frontend:8080/wealth-manager/", timeout=5)'; then
+                echo "SourcePoint cannot reach the Wealth Manager frontend." >&2
+                exit 1
+              fi
               after_counts="$(./scripts/wealth_manager_row_counts.sh)"
               if [[ "$before_counts" != "$after_counts" ]]; then
                 echo "Wealth Manager row counts changed during API deployment." >&2
                 printf '%s\n' "$before_counts" "$after_counts" >&2
                 exit 1
               fi
-              printf 'Wealth Manager API is ready on image %s; existing finance table counts are unchanged.\n' "$IMAGE_TAG"
+              printf 'Wealth Manager API and frontend are ready on image %s; existing finance table counts are unchanged.\n' "$IMAGE_TAG"
               exit 0
             fi
             sleep 5
           done
 
           "${compose[@]}" ps >&2
-          "${compose[@]}" logs --no-color --tail=100 wealth-manager-api >&2
-          echo "Wealth Manager API did not become ready." >&2
+          "${compose[@]}" logs --no-color --tail=100 wealth-manager-api wealth-manager-frontend >&2
+          echo "Wealth Manager services did not become ready." >&2
           exit 1

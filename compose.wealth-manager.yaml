@@ -7,3 +7,13 @@ services:
       timeout: 5s
       retries: 6
       start_period: 45s
+  wealth-manager-frontend:
+    image: ${WEALTH_MANAGER_FRONTEND_IMAGE:?Set WEALTH_MANAGER_FRONTEND_IMAGE to a published GHCR tag}
+    container_name: sourcepoint_wealth_manager_frontend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s

@@ -37,6 +37,8 @@ The Vite server proxies the SourcePoint session-token endpoint and `/wealth-api`
 4. Before replacing the API container, deployment writes and validates a full PostgreSQL custom-format backup under `$HOME/.config/sourcepoint/backups/wealth-manager`, then requires successful Flyway V4 and captures finance-table row counts.
 5. After the new API reports healthy, deployment checks those row counts again. It stops if the backup, schema precondition, health check, or row-count comparison fails.
 
+Use the separate **Wealth Manager operations** workflow for a manual status, start, stop, or restart of the API container.
+
 The Actions `production` environment can be configured with required reviewers. The deployment workflow does not use SSH credentials or store database/SSO credentials in GitHub; it reads the existing server-side SourcePoint configuration.
 
 ## Existing data and migrations

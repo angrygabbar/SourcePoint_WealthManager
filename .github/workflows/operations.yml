@@ -1,0 +1,75 @@
+name: Wealth Manager operations
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Choose a service operation
+        required: true
+        type: choice
+        options:
+          - status
+          - start
+          - stop
+          - restart
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sourcepoint-wealth-manager-production
+  cancel-in-progress: false
+
+jobs:
+  operate:
+    name: Run selected operation on Mac mini
+    runs-on: [self-hosted, wealth-manager-deploy]
+    environment: production
+    timeout-minutes: 15
+    env:
+      SERVICE_ACTION: ${{ inputs.action }}
+    steps:
+      - name: Operate Wealth Manager API
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          container="sourcepoint_wealth_manager_api"
+          if ! docker inspect "$container" >/dev/null 2>&1; then
+            echo "Wealth Manager API container is not present." >&2
+            exit 2
+          fi
+
+          wait_ready() {
+            for attempt in $(seq 1 30); do
+              if docker exec "$container" curl -fsS \
+                http://127.0.0.1:8080/api/actuator/health >/dev/null 2>&1; then
+                echo "Wealth Manager API is ready."
+                return 0
+              fi
+              sleep 5
+            done
+            docker logs --tail=100 "$container" >&2
+            echo "Wealth Manager API did not become ready." >&2
+            return 1
+          }
+
+          case "$SERVICE_ACTION" in
+            status)
+              docker inspect --format '{{.Name}} {{.State.Status}} {{.Config.Image}}' "$container"
+              ;;
+            start)
+              docker start "$container"
+              wait_ready
+              ;;
+            stop)
+              docker stop "$container"
+              ;;
+            restart)
+              docker restart "$container"
+              wait_ready
+              ;;
+            *)
+              echo "Unsupported operation." >&2
+              exit 2
+              ;;
+          esac

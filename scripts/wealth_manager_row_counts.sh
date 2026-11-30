@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-db_container="${SOURCEPOINT_DB_CONTAINER:-sourcepoint_db_dev}"
-db_user="$(docker exec "$db_container" sh -c 'printf "%s" "$POSTGRES_USER"')"
-db_name="$(docker exec "$db_container" sh -c 'printf "%s" "$POSTGRES_DB"')"
-docker exec "$db_container" psql -X -qAt -U "$db_user" -d "$db_name" -c \
+script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$script_dir/lib/sourcepoint_db.sh"
+sourcepoint_db_settings
+docker exec "$SOURCEPOINT_DB_CONTAINER" psql -X -qAt \
+  -U "$SOURCEPOINT_DB_USER" -d "$SOURCEPOINT_DB_NAME" -c \
   "SELECT 'goals=' || count(*) FROM goals
    UNION ALL SELECT 'investments=' || count(*) FROM investments
    UNION ALL SELECT 'loans=' || count(*) FROM loans

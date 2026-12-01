@@ -42,7 +42,7 @@ jobs:
 
       - name: Build frontend
         working-directory: frontend
-        run: npm ci && npm run build
+        run: npm ci && WM_ASSET_REVISION=ci npm run build
 
       - name: Validate production Compose overlay
         run: docker compose --env-file .env.example -f compose.wealth-manager.yaml config --quiet
@@ -51,4 +51,4 @@ jobs:
         run: docker build --file backend/Dockerfile --tag sourcepoint-wealth-manager:ci backend
 
       - name: Build frontend image
-        run: docker build --file frontend/Dockerfile --tag sourcepoint-wealth-manager-frontend:ci frontend
+        run: docker build --build-arg WM_ASSET_REVISION=ci --file frontend/Dockerfile --tag sourcepoint-wealth-manager-frontend:ci frontend

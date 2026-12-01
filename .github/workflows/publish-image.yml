@@ -77,6 +77,8 @@ jobs:
         with:
           context: frontend
           file: frontend/Dockerfile
+          build-args: |
+            WM_ASSET_REVISION=${{ github.sha }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.frontend_metadata.outputs.tags }}

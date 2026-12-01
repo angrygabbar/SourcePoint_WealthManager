@@ -1,6 +1,19 @@
+x-newrelic-environment: &newrelic-environment
+  NEW_RELIC_LOG: stdout
+  NEW_RELIC_LOG_LEVEL: warning
+  NEW_RELIC_DISTRIBUTED_TRACING_ENABLED: "true"
+  NEW_RELIC_APPLICATION_LOGGING_FORWARDING_ENABLED: "false"
+
+x-newrelic-env-file: &newrelic-env-file
+  - ${NEW_RELIC_APM_ENV_FILE:?Set NEW_RELIC_APM_ENV_FILE to the protected New Relic app environment file}
+
 services:
   wealth-manager-api:
     image: ${WEALTH_MANAGER_IMAGE:?Set WEALTH_MANAGER_IMAGE to a published GHCR tag}
+    env_file: *newrelic-env-file
+    environment:
+      <<: *newrelic-environment
+      NEW_RELIC_APP_NAME: Wealth-Manager-API
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/actuator/health >/dev/null"]
       interval: 10s

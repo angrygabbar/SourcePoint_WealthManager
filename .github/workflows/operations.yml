@@ -38,6 +38,16 @@ jobs:
       COMPONENT: ${{ inputs.component }}
       SERVICE_ACTION: ${{ inputs.action }}
     steps:
+      - name: Respect planned maintenance
+        if: inputs.action != 'status'
+        shell: bash
+        run: |
+          if [[ -e "$HOME/.config/sourcepoint/operations/maintenance/wealth.json" ||
+                -e "$HOME/.config/sourcepoint/operations/maintenance/docker.json" ]]; then
+            echo "::error::Wealth Manager is in planned maintenance. Start it from the Operations Console before changing this workload."
+            exit 1
+          fi
+
       - name: Operate Wealth Manager service
         shell: bash
         run: |

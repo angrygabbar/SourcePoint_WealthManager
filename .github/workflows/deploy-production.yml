@@ -25,6 +25,15 @@ jobs:
       IMAGE_TAG: ${{ inputs.image_tag }}
       NEW_RELIC_APM_ENV_FILE: /Users/gaurav/.config/newrelic/apm.env
     steps:
+      - name: Respect planned maintenance
+        shell: bash
+        run: |
+          if [[ -e "$HOME/.config/sourcepoint/operations/maintenance/wealth.json" ||
+                -e "$HOME/.config/sourcepoint/operations/maintenance/docker.json" ]]; then
+            echo "::error::Wealth Manager is in planned maintenance. Start it from the Operations Console before changing this workload."
+            exit 1
+          fi
+
       - name: Check out deployment scripts
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
